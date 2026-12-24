@@ -906,6 +906,20 @@ function drawSky(ctx, th) {
   }
 }
 
+// The crescent is a disc minus an offset "cut" circle. MOON_AXIS points from the
+// disc's center to the cut's; MOON_OUTER and MOON_INNER are the half-angles at
+// which the two circles cross, seen from the disc and the cut respectively.
+const MOON_R = 18;
+const MOON_CUT = { x: 8, y: -6, r: 16 };
+const MOON_DIST = Math.hypot(MOON_CUT.x, MOON_CUT.y);
+const MOON_AXIS = Math.atan2(MOON_CUT.y, MOON_CUT.x);
+const MOON_OUTER = Math.acos(
+  (MOON_DIST ** 2 + MOON_R ** 2 - MOON_CUT.r ** 2) / (2 * MOON_DIST * MOON_R)
+);
+const MOON_INNER = Math.acos(
+  (MOON_DIST ** 2 + MOON_CUT.r ** 2 - MOON_R ** 2) / (2 * MOON_DIST * MOON_CUT.r)
+);
+
 function drawCelestial(ctx, game, th) {
   const t = th.t;
   const cx = VIEW_W - 110;
@@ -929,23 +943,29 @@ function drawCelestial(ctx, game, th) {
   }
 
   if (t > 0.05) {
-    // Stars (twinkle via the decorative phase + ground scroll).
+    // Stars (twinkle via the decorative phase + unwrapped scroll).
     for (const s of game.stars) {
-      const tw = 0.5 + 0.5 * Math.sin(s.p + game.groundOffset * 0.02);
+      const tw = 0.5 + 0.5 * Math.sin(s.p + game.distance * 0.02);
       ctx.fillStyle = `rgba(255,255,255,${(t * (0.35 + 0.55 * tw)).toFixed(3)})`;
       ctx.fillRect(s.x, s.y, 2, 2);
     }
-    // Crescent moon (carve the disc with the sky color).
+    // Crescent moon, traced as its own outline so the sky (and the setting sun)
+    // shows through the dark side instead of being painted over.
     ctx.globalAlpha = t;
     ctx.fillStyle = "#eef0d8";
     ctx.beginPath();
-    ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+    ctx.arc(cx, cy, MOON_R, MOON_AXIS + MOON_OUTER, MOON_AXIS - MOON_OUTER + Math.PI * 2);
+    ctx.arc(
+      cx + MOON_CUT.x,
+      cy + MOON_CUT.y,
+      MOON_CUT.r,
+      MOON_AXIS + Math.PI + MOON_INNER,
+      MOON_AXIS + Math.PI - MOON_INNER,
+      true
+    );
+    ctx.closePath();
     ctx.fill();
     ctx.globalAlpha = 1;
-    ctx.fillStyle = th.skyTop;
-    ctx.beginPath();
-    ctx.arc(cx + 8, cy - 6, 16, 0, Math.PI * 2);
-    ctx.fill();
   }
 }
 
