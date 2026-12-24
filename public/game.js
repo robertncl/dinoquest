@@ -96,22 +96,34 @@ const levelBanner = document.getElementById("levelBanner");
 const levelBannerLv = levelBanner.querySelector(".level-banner__lv");
 const levelBannerName = levelBanner.querySelector(".level-banner__name");
 let lastShownState = null;
+let shownLevel = -1;
 let bannerLevel = -1;
+
+// Touch the DOM only when a value changes; most frames change nothing.
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
 
 function syncDom() {
   // Day/night theme follows the canvas cross-fade; page accents follow the level.
   document.body.classList.toggle("is-night", game.nightTransition > 0.5);
-  document.body.dataset.level = String(game.level + 1);
+  if (shownLevel !== game.level) {
+    shownLevel = game.level;
+    document.body.dataset.level = String(game.level + 1);
+    levelEl.textContent = `LV ${game.level + 1}`;
+  }
 
   // Score HUD (source of truth for the on-screen numbers).
-  scoreEl.textContent = pad(game.score);
-  hiScoreEl.textContent = "HI " + pad(game.hiScore);
-  const blink = game.flashTimer > 0 && Math.floor(game.flashTimer * 10) % 2 === 0;
-  scoreEl.style.opacity = blink ? "0.2" : "1";
-  scoreEl.classList.toggle("hud__score--flash", game.flashTimer > 0);
+  setText(scoreEl, pad(game.score));
+  setText(hiScoreEl, "HI " + pad(game.hiScore));
+  // The flash timer freezes with the run, so never leave a dimmed score behind.
+  const flashing = game.state === STATE.RUNNING && game.flashTimer > 0;
+  const blink = flashing && Math.floor(game.flashTimer * 10) % 2 === 0;
+  const opacity = blink ? "0.2" : "1";
+  if (scoreEl.style.opacity !== opacity) scoreEl.style.opacity = opacity;
+  scoreEl.classList.toggle("hud__score--flash", flashing);
 
-  // Level chip + "Level N" announcement banner.
-  levelEl.textContent = `LV ${game.level + 1}`;
+  // "Level N" announcement banner.
   if (game.levelFlash > 0) {
     if (bannerLevel !== game.level) {
       bannerLevel = game.level;
@@ -149,13 +161,30 @@ function syncDom() {
 // Main loop.
 // ---------------------------------------------------------------------------
 
+// The title and game-over scenes are static, so they are drawn once and then
+// left alone until something invalidates them.
+let needsDraw = true;
+let drawnState = null;
+function invalidate() {
+  needsDraw = true;
+}
+window.addEventListener("resize", invalidate); // resizing clears the canvas
+canvas.addEventListener("contextrestored", () => {
+  setupHiDPI();
+  invalidate();
+});
+
 let lastTime = 0;
 function frame(now) {
   const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0;
   lastTime = now;
   game.update(dt);
-  drawScene(ctx, game);
-  syncDom();
+  if (needsDraw || game.state === STATE.RUNNING || game.state !== drawnState) {
+    needsDraw = false;
+    drawnState = game.state;
+    drawScene(ctx, game);
+    syncDom();
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -166,14 +195,17 @@ requestAnimationFrame(frame);
 
 window.__setScore = (n) => {
   game.score = n;
+  invalidate();
 };
 window.__forceOver = () => {
   if (game.state === STATE.IDLE) game.start();
   game.gameOver();
+  invalidate();
 };
 window.__invincible = (v) => {
   game.invincible = v;
 };
 window.__clearObstacles = () => {
   game.obstacles = [];
+  invalidate();
 };
