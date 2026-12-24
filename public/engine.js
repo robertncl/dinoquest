@@ -1281,9 +1281,11 @@ function drawGroundBase(ctx, th) {
 }
 
 function drawGroundBumps(ctx, game, th) {
-  // Scrolling pebbles + tiny grass tufts for texture.
+  // Scrolling pebbles + tiny grass tufts for texture. Each wraps only once it is
+  // fully off the left edge, so none blink out while still partly visible.
+  const margin = 8; // wider than any bump
   for (const b of game.bumps) {
-    const x = (b.x - game.groundOffset + VIEW_W) % VIEW_W;
+    const x = wrap(b.x - game.distance, VIEW_W + margin) - margin;
     ctx.fillStyle = th.pebble;
     ctx.fillRect(x, GROUND_Y + 8 + b.o, b.w, 2);
     if (b.o % 3 === 0) {
