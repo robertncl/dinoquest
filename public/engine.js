@@ -593,7 +593,9 @@ export class DinoGame {
 
   _loadHiScore() {
     try {
-      return Number(this.storage?.getItem?.("dinoquest:hi") || 0) || 0;
+      // Stored values are user-editable, so accept nothing but a plain score.
+      const saved = Math.floor(Number(this.storage?.getItem?.("dinoquest:hi")));
+      return Number.isSafeInteger(saved) && saved > 0 ? saved : 0;
     } catch {
       return 0;
     }
