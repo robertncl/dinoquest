@@ -239,6 +239,7 @@ export const GROUND_Y = 210; // baseline the dino's feet rest on
 export const PX = 3; // sprite pixel size
 export const GRAVITY = 2400; // px/s^2
 export const JUMP_VELOCITY = -760; // px/s
+export const JUMP_APEX = JUMP_VELOCITY ** 2 / (2 * GRAVITY); // px, peak jump height
 export const DUCK_FAST_FALL = 600; // px/s added when ducking mid-air
 export const START_SPEED = 320; // px/s
 export const MAX_SPEED = 900;
@@ -1471,9 +1472,12 @@ const AIRS = {
   },
 };
 
-// Soft contact shadow under a grounded sprite.
-function drawContactShadow(ctx, cx, w) {
-  ctx.fillStyle = "rgba(0,0,0,0.16)";
+// Soft contact shadow on the ground under a sprite. It shrinks and fades as the
+// sprite rises `height` px, which makes the landing spot easy to read mid-jump.
+function drawContactShadow(ctx, cx, w, height = 0) {
+  const lift = clamp(height / JUMP_APEX, 0, 1);
+  w *= 1 - 0.5 * lift;
+  ctx.fillStyle = `rgba(0,0,0,${(0.16 - 0.08 * lift).toFixed(3)})`;
   ctx.fillRect(Math.round(cx - w / 2), GROUND_Y + 3, Math.round(w), 3);
 }
 
@@ -1527,7 +1531,7 @@ export function drawDino(ctx, game, th) {
 
   const feetY = d.feetY ?? GROUND_Y;
   const bodyTop = feetY - DINO_STAND_H;
-  if (d.onGround) drawContactShadow(ctx, d.x + DINO_STAND_W / 2, DINO_STAND_W);
+  drawContactShadow(ctx, d.x + DINO_STAND_W / 2, DINO_STAND_W, GROUND_Y - feetY);
 
   drawSpriteShadowed(ctx, DINO_BODY, d.x, bodyTop, PX, ink, shadow);
   drawSprite(ctx, DINO_ARM, d.x + 22 * PX, bodyTop + 15 * PX, PX, ink);
