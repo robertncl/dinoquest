@@ -37,7 +37,10 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Type-check / bundle server
+      - name: Unit tests
+        run: bun test
+
+      - name: Bundle server
         run: bun build ./server.ts --target bun --outdir ./.build
 
       - name: Smoke test server
