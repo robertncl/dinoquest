@@ -38,6 +38,40 @@ function text(body: string, status: number, extra: Record<string, string> = {}):
   });
 }
 
+type Asset = {
+  mtime: number;
+  size: number;
+  etag: string;
+  raw: Uint8Array<ArrayBuffer>;
+  gzip: Uint8Array<ArrayBuffer>;
+};
+
+// Contents of public/ held in memory, keyed by file URL. Entries are rebuilt
+// when the file changes on disk, so `bun run dev` always serves fresh files.
+const assets = new Map<string, Asset>();
+
+async function loadAsset(href: string, file: ReturnType<typeof Bun.file>): Promise<Asset> {
+  const { mtimeMs: mtime, size } = await file.stat();
+  const cached = assets.get(href);
+  if (cached && cached.mtime === mtime && cached.size === size) return cached;
+  const raw = new Uint8Array(await file.arrayBuffer());
+  // Weak, because the gzip and identity bodies share one tag.
+  const etag = `W/"${Bun.hash(raw).toString(16)}"`;
+  const asset = { mtime, size, etag, raw, gzip: Bun.gzipSync(raw, { level: 9 }) };
+  assets.set(href, asset);
+  return asset;
+}
+
+function acceptsGzip(req: Request): boolean {
+  return /\bgzip\b(?!\s*;\s*q=0(?:\.0*)?\s*(?:,|$))/i.test(req.headers.get("accept-encoding") ?? "");
+}
+
+function isFresh(req: Request, etag: string): boolean {
+  const seen = req.headers.get("if-none-match");
+  if (!seen) return false;
+  return seen.split(",").some((tag) => tag.trim() === "*" || tag.trim() === etag);
+}
+
 const server = Bun.serve({
   port: PORT,
   hostname: HOST,
@@ -66,10 +100,21 @@ const server = Bun.serve({
       return text("Not Found", 404);
     }
 
+    const asset = await loadAsset(fileUrl.href, file);
+    const headers: Record<string, string> = {
+      ...SECURITY_HEADERS,
+      etag: asset.etag,
+      // Store, but revalidate every time: file names carry no version.
+      "cache-control": "no-cache",
+      vary: "accept-encoding",
+    };
+    if (isFresh(req, asset.etag)) return new Response(null, { status: 304, headers });
+
     const type = contentTypeFor(fileUrl.pathname);
-    return new Response(file, {
-      headers: type ? { ...SECURITY_HEADERS, "content-type": type } : SECURITY_HEADERS,
-    });
+    if (type) headers["content-type"] = type;
+    const gzip = acceptsGzip(req) && asset.gzip.length < asset.raw.length;
+    if (gzip) headers["content-encoding"] = "gzip";
+    return new Response(gzip ? asset.gzip : asset.raw, { headers });
   },
   // Backstop: never fall through to Bun's development error page, which
   // exposes stack traces and source to the client.
