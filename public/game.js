@@ -21,11 +21,19 @@ import {
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
+// Render at a whole multiple of the logical size, so every sprite pixel is the
+// same size and neighbouring rects never leave antialiased seams. Pick the
+// smallest multiple that covers the canvas's real on-screen size: phones shrink
+// the canvas, so their full pixel ratio would be wasted work.
 function setupHiDPI() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 3);
-  canvas.width = VIEW_W * dpr;
-  canvas.height = VIEW_H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const devicePx = canvas.getBoundingClientRect().width * (window.devicePixelRatio || 1);
+  const scale = Math.min(3, Math.max(1, Math.ceil(devicePx / VIEW_W - 0.02)));
+  // Assigning a size clears the canvas, so skip it when nothing changed.
+  if (canvas.width !== VIEW_W * scale) {
+    canvas.width = VIEW_W * scale;
+    canvas.height = VIEW_H * scale;
+  }
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.imageSmoothingEnabled = false;
 }
 setupHiDPI();

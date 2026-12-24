@@ -81,7 +81,7 @@ body.is-night {
 }
 
 .stage {
-  width: min(94vw, 940px);
+  width: min(94vw, 900px); /* the canvas's logical width, so it maps 1:1 */
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
@@ -214,7 +214,8 @@ canvas {
   display: block;
   width: 100%;
   height: 100%;
-  image-rendering: pixelated;
+  /* No `pixelated`: the backing store is never smaller than the display (up to
+     3x), and nearest-neighbour downscaling would drop whole rows and columns. */
   touch-action: manipulation;
 }
 
