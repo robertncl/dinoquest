@@ -35,7 +35,17 @@ window.addEventListener("resize", setupHiDPI);
 // Game instance.
 // ---------------------------------------------------------------------------
 
-const game = new DinoGame({ storage: window.localStorage });
+// Merely reading window.localStorage throws when the browser blocks site data;
+// fall back to an in-memory high score instead of failing to start.
+function safeStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const game = new DinoGame({ storage: safeStorage() });
 
 // ---------------------------------------------------------------------------
 // Input.
