@@ -200,23 +200,26 @@ export function spriteHeight(sprite, unit) {
   return sprite.length * unit;
 }
 
-// Draw a sprite as scaled pixels. `palette` is either a single CSS color
+// Draw a sprite as scaled pixels, one rect per horizontal run of a color. `palette` is either a single CSS color
 // string (every filled pixel uses it) or a map of grid-character -> color.
 export function drawSprite(ctx, sprite, x, y, unit, palette) {
   const single = typeof palette === "string";
   const base = single ? palette : palette["#"];
+  const colorAt = (ch) => (ch === " " ? null : single ? base : palette[ch] ?? base);
   let current = null;
   for (let r = 0; r < sprite.length; r++) {
     const row = sprite[r];
-    for (let c = 0; c < row.length; c++) {
-      const ch = row[c];
-      if (ch === " ") continue;
-      const color = single ? base : palette[ch] ?? base;
+    let c = 0;
+    while (c < row.length) {
+      const color = colorAt(row[c]);
+      const start = c++;
+      if (color === null) continue;
+      while (c < row.length && colorAt(row[c]) === color) c++;
       if (color !== current) {
         ctx.fillStyle = color;
         current = color;
       }
-      ctx.fillRect(Math.round(x + c * unit), Math.round(y + r * unit), unit, unit);
+      ctx.fillRect(Math.round(x + start * unit), Math.round(y + r * unit), (c - start) * unit, unit);
     }
   }
 }
@@ -311,10 +314,21 @@ export function blendColor(dayHex, nightHex, t) {
   )},${Math.round(lerp(a[2], b[2], t))})`;
 }
 
-// Parse a `rgb(r,g,b)` string back into a numeric triple.
+// Parsed colors by CSS string. A frame derives the same few tones over and over;
+// cross-fades mint new strings, so the cache is dropped when it grows too big.
+const parsedCss = new Map();
+
+// Parse a `rgb(r,g,b)` string back into a numeric triple. Treat the result as
+// read-only: it is shared between callers.
 export function parseCss(css) {
-  const m = String(css).match(/\d+/g) || [0, 0, 0];
-  return [Number(m[0]) || 0, Number(m[1]) || 0, Number(m[2]) || 0];
+  let rgb = parsedCss.get(css);
+  if (!rgb) {
+    const m = String(css).match(/\d+/g) || [0, 0, 0];
+    rgb = [Number(m[0]) || 0, Number(m[1]) || 0, Number(m[2]) || 0];
+    if (parsedCss.size >= 512) parsedCss.clear();
+    parsedCss.set(css, rgb);
+  }
+  return rgb;
 }
 
 // Shift a CSS color toward white (amount > 0) or black (amount < 0).
@@ -797,6 +811,8 @@ export class DinoGame {
     this.isNight = Math.floor(this.score / DAY_NIGHT_SCORE) % 2 === 1;
     const target = this.isNight ? 1 : 0;
     this.nightTransition += (target - this.nightTransition) * Math.min(1, dt * 3);
+    // Land exactly on the target so a settled sky can reuse its palette.
+    if (Math.abs(target - this.nightTransition) < 0.001) this.nightTransition = target;
 
     // Milestone blink every 100 points.
     if (Math.floor(this.score / 100) > Math.floor(prevScore / 100)) {
@@ -961,7 +977,11 @@ function fillTerrain(ctx, tops, color) {
 // One-pixel highlight along the top edge.
 function rimTerrain(ctx, tops, color) {
   ctx.fillStyle = color;
-  for (let i = 0; i < tops.length; i++) ctx.fillRect(i * PX, tops[i], PX, PX);
+  for (let i = 0; i < tops.length; ) {
+    const start = i++;
+    while (i < tops.length && tops[i] === tops[start]) i++;
+    ctx.fillRect(start * PX, tops[start], (i - start) * PX, PX);
+  }
 }
 
 // Darken columns that slope down to the right: a cheap faceted, sun-from-the-
@@ -1577,6 +1597,13 @@ function drawLevelLayer(ctx, painters, key, game, th, from, to, f) {
   if (from !== to) layer(to, f);
 }
 
+// theme() for the last frame, reused while neither input has changed.
+let lastTheme = null;
+function frameTheme(t, lv) {
+  if (lastTheme?.t !== t || lastTheme.lv !== lv) lastTheme = theme(t, lv);
+  return lastTheme;
+}
+
 // Render the whole scene for the current frame.
 export function drawScene(ctx, game) {
   const last = LEVEL_THEMES.length - 1;
@@ -1585,7 +1612,7 @@ export function drawScene(ctx, game) {
   const f = smoothstep(lv - a);
   const from = LEVEL_THEMES[a];
   const to = LEVEL_THEMES[Math.min(a + 1, last)];
-  const th = theme(game.nightTransition, a + f);
+  const th = frameTheme(game.nightTransition, a + f);
 
   drawSky(ctx, th);
   drawCelestial(ctx, game, th);
