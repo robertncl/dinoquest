@@ -1,4 +1,7 @@
 const PORT = Number(Bun.env.PORT ?? 3000);
+// Loopback only by default: Bun would otherwise listen on every interface and
+// expose the server to the whole network. Set HOST=0.0.0.0 to opt in.
+const HOST = Bun.env.HOST || "127.0.0.1";
 const PUBLIC_DIR = new URL("./public/", import.meta.url);
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -18,6 +21,8 @@ const SECURITY_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "cross-origin-opener-policy": "same-origin",
+  "cross-origin-resource-policy": "same-origin",
+  "permissions-policy": "camera=(), geolocation=(), microphone=(), payment=(), usb=()",
 };
 
 function contentTypeFor(pathname: string): string | undefined {
@@ -35,6 +40,7 @@ function text(body: string, status: number, extra: Record<string, string> = {}):
 
 const server = Bun.serve({
   port: PORT,
+  hostname: HOST,
   async fetch(req) {
     if (req.method !== "GET" && req.method !== "HEAD") {
       return text("Method Not Allowed", 405, { allow: "GET, HEAD" });
@@ -73,4 +79,4 @@ const server = Bun.serve({
   },
 });
 
-console.log(`DinoQuest running at http://localhost:${server.port}`);
+console.log(`DinoQuest running at http://${HOST === "127.0.0.1" ? "localhost" : HOST}:${server.port}`);

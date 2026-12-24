@@ -64,6 +64,9 @@ bun run start
 
 Then open <http://localhost:3000>. Set a custom port with `PORT=8080 bun run start`.
 
+The server only accepts connections from your own machine. To play from another
+device on your network (a phone, say), opt in with `HOST=0.0.0.0 bun run start`.
+
 ## Project structure
 
 ```
