@@ -1536,6 +1536,7 @@ function drawObstacle(ctx, o, th) {
     }
   } else {
     const pal = spritePalette(th.bird);
+    drawContactShadow(ctx, o.x + o.w / 2, o.w, GROUND_Y - (o.y + o.h));
     drawSpriteShadowed(ctx, o.flap ? BIRD_DOWN : BIRD_UP, o.x, o.y, PX, pal, shadeCss(th.bird, -0.5));
   }
 }
