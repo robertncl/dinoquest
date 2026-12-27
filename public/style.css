@@ -245,15 +245,20 @@ canvas {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 2px 12px rgba(0, 0, 0, 0.4));
+  /* A hard edge keeps the letters apart from scenery in the same hues. */
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6)) drop-shadow(0 0 6px rgba(0, 0, 0, 0.45));
 }
 
 .level-banner__name {
   font-size: clamp(0.8rem, 2.4vw, 1rem);
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--ink);
-  opacity: 0.85;
+  /* Its own dark backing: at least 5.6:1 contrast even over a white sky. */
+  justify-self: center;
+  padding: 0.25em 0.9em;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(10, 14, 30, 0.62);
 }
 
 .level-banner--show {
