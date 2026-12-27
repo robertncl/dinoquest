@@ -948,7 +948,7 @@ function drawCelestial(ctx, game, th) {
     for (const s of game.stars) {
       const tw = 0.5 + 0.5 * Math.sin(s.p + game.distance * 0.02);
       ctx.fillStyle = `rgba(255,255,255,${(t * (0.35 + 0.55 * tw)).toFixed(3)})`;
-      ctx.fillRect(s.x, s.y, 2, 2);
+      ctx.fillRect(Math.round(s.x), Math.round(s.y), 2, 2);
     }
     // Crescent moon, traced as its own outline so the sky (and the setting sun)
     // shows through the dark side instead of being painted over.
@@ -1033,8 +1033,10 @@ function drawStrata(ctx, scroll, from, step, colors, alpha) {
 }
 
 // Visit every hashed "slot" of width `spacing` that overlaps the screen at a
-// given scroll, passing (index, screenX of the slot start).
+// given scroll, passing (index, screenX of the slot start). Scrolls by whole
+// pixels: at a fractional x, rects blur and neighbours show a seam between them.
 function eachSlot(scroll, spacing, fn, pad = 1) {
+  scroll = Math.round(scroll);
   const first = Math.floor(scroll / spacing) - pad;
   const last = Math.floor((scroll + VIEW_W) / spacing) + pad;
   for (let i = first; i <= last; i++) fn(i, i * spacing - scroll);
@@ -1285,7 +1287,7 @@ function drawGroundBumps(ctx, game, th) {
   // fully off the left edge, so none blink out while still partly visible.
   const margin = 8; // wider than any bump
   for (const b of game.bumps) {
-    const x = wrap(b.x - game.distance, VIEW_W + margin) - margin;
+    const x = wrap(Math.round(b.x) - Math.round(game.distance), VIEW_W + margin) - margin;
     ctx.fillStyle = th.pebble;
     ctx.fillRect(x, GROUND_Y + 8 + b.o, b.w, 2);
     if (b.o % 3 === 0) {
@@ -1649,7 +1651,10 @@ export function drawScene(ctx, game) {
   drawGroundBase(ctx, th);
   drawLevelLayer(ctx, GROUNDS, "ground", game, th, from, to, f);
   drawGroundBumps(ctx, game, th);
-  for (const o of game.obstacles) drawObstacle(ctx, o, th);
+  // The ground scrolls by whole pixels. Shift obstacles by what that rounds off,
+  // so they step together with the ground instead of jittering against it.
+  const snap = game.distance - Math.round(game.distance);
+  for (const o of game.obstacles) drawObstacle(ctx, { ...o, x: o.x + snap }, th);
   drawDino(ctx, game, th);
   drawLevelLayer(ctx, AIRS, "air", game, th, from, to, f);
   drawVignette(ctx);
