@@ -101,7 +101,15 @@ const overlay = document.getElementById("overlay");
 const startBtn = document.getElementById("startBtn");
 const titleEl = overlay.querySelector(".overlay__title");
 const msgEl = overlay.querySelector(".overlay__msg");
-startBtn.addEventListener("click", () => game.jump());
+// The whole overlay is one big start button, since it covers the canvas. Clicks
+// on the real button bubble up to here too.
+overlay.addEventListener("click", () => game.jump());
+
+const touch = window.matchMedia("(pointer: coarse)").matches;
+const START_PROMPT = touch ? "Tap to" : "Press Space to";
+const HOW_TO_PLAY = touch
+  ? "Tap top: jump · Hold bottom: duck"
+  : "Jump the cacti. Duck the pterodactyls.";
 
 // ---------------------------------------------------------------------------
 // HUD / overlay sync (driven from engine state each frame).
@@ -167,11 +175,11 @@ function syncDom() {
   if (game.state === STATE.OVER) {
     titleEl.textContent = "Game Over";
     msgEl.textContent = `Score ${pad(game.score)} · Best ${pad(game.hiScore)}`;
-    startBtn.textContent = "Press Space to Retry";
+    startBtn.textContent = `${START_PROMPT} Retry`;
   } else if (game.state === STATE.IDLE) {
     titleEl.textContent = "DinoQuest";
-    msgEl.textContent = "Jump the cacti. Duck the pterodactyls.";
-    startBtn.textContent = "Press Space to Start";
+    msgEl.textContent = HOW_TO_PLAY;
+    startBtn.textContent = `${START_PROMPT} Start`;
   }
 }
 
