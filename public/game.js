@@ -180,12 +180,20 @@ function syncDom() {
 // ---------------------------------------------------------------------------
 
 // The title and game-over scenes are static, so they are drawn once and then
-// left alone until something invalidates them.
+// left alone until something invalidates them. The loop itself only runs during
+// play; otherwise it sleeps until wake() is called.
 let needsDraw = true;
 let drawnState = null;
+let frameId = 0;
+function wake() {
+  if (!frameId) frameId = requestAnimationFrame(frame);
+}
 function invalidate() {
   needsDraw = true;
+  wake();
 }
+// Any input may have started a run, whichever handler above dealt with it.
+for (const type of ["keydown", "pointerdown", "click"]) window.addEventListener(type, wake);
 window.addEventListener("resize", invalidate); // resizing clears the canvas
 canvas.addEventListener("contextrestored", () => {
   setupHiDPI();
@@ -194,6 +202,7 @@ canvas.addEventListener("contextrestored", () => {
 
 let lastTime = 0;
 function frame(now) {
+  frameId = 0;
   const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0;
   lastTime = now;
   game.update(dt);
@@ -203,9 +212,10 @@ function frame(now) {
     drawScene(ctx, game);
     syncDom();
   }
-  requestAnimationFrame(frame);
+  if (game.state === STATE.RUNNING) wake();
+  else lastTime = 0; // time spent asleep is not play time
 }
-requestAnimationFrame(frame);
+wake();
 
 // ---------------------------------------------------------------------------
 // Dev-only hooks used by shot.mjs for deterministic screenshots.
