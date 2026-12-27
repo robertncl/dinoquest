@@ -1,8 +1,12 @@
+import { realpath } from "node:fs/promises";
+import { sep } from "node:path";
+
 const PORT = Number(Bun.env.PORT ?? 3000);
 // Loopback only by default: Bun would otherwise listen on every interface and
 // expose the server to the whole network. Set HOST=0.0.0.0 to opt in.
 const HOST = Bun.env.HOST || "127.0.0.1";
 const PUBLIC_DIR = new URL("./public/", import.meta.url);
+const PUBLIC_ROOT = (await realpath(Bun.fileURLToPath(PUBLIC_DIR))) + sep;
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -46,19 +50,21 @@ type Asset = {
   gzip: Uint8Array<ArrayBuffer>;
 };
 
-// Contents of public/ held in memory, keyed by file URL. Entries are rebuilt
-// when the file changes on disk, so `bun run dev` always serves fresh files.
+// Contents of public/ held in memory. Entries are rebuilt when the file changes
+// on disk, so `bun run dev` always serves fresh files. Keyed by real path, never
+// by URL: one file has endless URL spellings (`//a.js`, `/%61.js`), and a key per
+// spelling would let a client grow this map until the server runs out of memory.
 const assets = new Map<string, Asset>();
 
-async function loadAsset(href: string, file: ReturnType<typeof Bun.file>): Promise<Asset> {
+async function loadAsset(path: string, file: ReturnType<typeof Bun.file>): Promise<Asset> {
   const { mtimeMs: mtime, size } = await file.stat();
-  const cached = assets.get(href);
+  const cached = assets.get(path);
   if (cached && cached.mtime === mtime && cached.size === size) return cached;
   const raw = new Uint8Array(await file.arrayBuffer());
   // Weak, because the gzip and identity bodies share one tag.
   const etag = `W/"${Bun.hash(raw).toString(16)}"`;
   const asset = { mtime, size, etag, raw, gzip: Bun.gzipSync(raw, { level: 9 }) };
-  assets.set(href, asset);
+  assets.set(path, asset);
   return asset;
 }
 
@@ -84,23 +90,25 @@ const server = Bun.serve({
     const pathname = url.pathname === "/" ? "/index.html" : url.pathname;
 
     // Prevent path traversal: resolve and confirm it stays under public/. The
-    // path stays percent-encoded here and is decoded exactly once, by Bun.file.
+    // path stays percent-encoded here and is decoded once, by fileURLToPath.
     const fileUrl = new URL("." + pathname, PUBLIC_DIR);
     if (!fileUrl.href.startsWith(PUBLIC_DIR.href)) {
       return text("Forbidden", 403);
     }
 
-    // Bun.file throws on paths it can't map to a file (encoded "/", NUL bytes,
-    // malformed escapes); treat those as missing rather than a 500.
-    let file: ReturnType<typeof Bun.file>;
+    // Both calls throw on paths that name no file (missing, encoded "/", NUL
+    // bytes, malformed escapes); treat those as missing rather than a 500.
+    let path: string;
     try {
-      file = Bun.file(fileUrl);
-      if (!(await file.exists())) return text("Not Found", 404);
+      path = await realpath(Bun.fileURLToPath(fileUrl));
     } catch {
       return text("Not Found", 404);
     }
+    // Check again now that symlinks are resolved: one may point out of public/.
+    const file = Bun.file(path);
+    if (!path.startsWith(PUBLIC_ROOT) || !(await file.exists())) return text("Not Found", 404);
 
-    const asset = await loadAsset(fileUrl.href, file);
+    const asset = await loadAsset(path, file);
     const headers: Record<string, string> = {
       ...SECURITY_HEADERS,
       etag: asset.etag,
@@ -110,7 +118,7 @@ const server = Bun.serve({
     };
     if (isFresh(req, asset.etag)) return new Response(null, { status: 304, headers });
 
-    const type = contentTypeFor(fileUrl.pathname);
+    const type = contentTypeFor(path);
     if (type) headers["content-type"] = type;
     const gzip = acceptsGzip(req) && asset.gzip.length < asset.raw.length;
     if (gzip) headers["content-encoding"] = "gzip";
