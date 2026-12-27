@@ -1,3 +1,26 @@
+/* Registered as colors so that they can transition. Unregistered properties flip
+   at once, and so would the gradients built from them. */
+@property --bg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f2f4f8;
+}
+@property --bg-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #dfe7f3;
+}
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #2f8f55;
+}
+@property --accent-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #4f88ff;
+}
+
 :root {
   --bg: #f2f4f8;
   --bg-accent: #dfe7f3;
@@ -38,7 +61,9 @@ body {
   color: var(--ink);
   font-family: "Courier New", ui-monospace, monospace;
   -webkit-font-smoothing: none;
-  transition: background 0.6s ease, color 0.6s ease;
+  /* About as long as the canvas takes to fade between day, night and levels. */
+  transition: --bg 1s ease, --bg-accent 1s ease, --accent 1s ease, --accent-2 1s ease,
+    color 1s ease;
   user-select: none;
 }
 
