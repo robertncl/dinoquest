@@ -1595,22 +1595,6 @@ export function drawDino(ctx, game, th) {
   }
 }
 
-// Subtle vignette to frame the scene.
-function drawVignette(ctx) {
-  const g = ctx.createRadialGradient(
-    VIEW_W / 2,
-    VIEW_H / 2,
-    VIEW_H * 0.5,
-    VIEW_W / 2,
-    VIEW_H / 2,
-    VIEW_W * 0.75
-  );
-  g.addColorStop(0, "rgba(0,0,0,0)");
-  g.addColorStop(1, "rgba(0,0,0,0.12)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-}
-
 // Draw one of a level's style layers. While the scenery cross-fades between
 // levels, the outgoing style fades out as the incoming one fades in.
 function drawLevelLayer(ctx, painters, key, game, th, from, to, f) {
@@ -1652,5 +1636,4 @@ export function drawScene(ctx, game) {
   for (const o of game.obstacles) drawObstacle(ctx, o, th);
   drawDino(ctx, game, th);
   drawLevelLayer(ctx, AIRS, "air", game, th, from, to, f);
-  drawVignette(ctx);
 }

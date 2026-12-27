@@ -200,13 +200,20 @@ body.is-night {
   box-shadow: var(--shadow), inset 0 0 0 2px var(--line);
 }
 
-/* Soft inner vignette/frame on top of the canvas. */
+/* Soft inner vignette/frame on top of the canvas. It never changes, so it lives
+   here, where it is painted once, and not in the canvas, which would repaint it
+   every frame. The gradient is a circle: 675px wide on a 900x260 canvas. */
 .canvas-wrap::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
   border-radius: inherit;
+  background: radial-gradient(
+    75% 259.615% at center,
+    transparent 19.26%,
+    rgba(0, 0, 0, 0.12)
+  );
   box-shadow: inset 0 0 60px -30px rgba(0, 0, 0, 0.5);
 }
 
