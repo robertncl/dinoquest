@@ -153,6 +153,7 @@ body.is-night {
 }
 
 .hud__scores {
+  white-space: nowrap;
   display: inline-flex;
   align-items: baseline;
   gap: 0.75rem;
@@ -189,10 +190,18 @@ body.is-night {
   }
 }
 
+@media (max-width: 400px) {
+  .hud {
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+  }
+}
+
 /* --------------------------------------------------------------- Canvas --- */
 
 .canvas-wrap {
   position: relative;
+  container-type: inline-size; /* the overlay sizes itself to this box */
   border-radius: var(--radius);
   overflow: hidden;
   background: var(--bg-accent);
@@ -304,7 +313,7 @@ canvas {
 
 .overlay__title {
   margin: 0;
-  font-size: clamp(1.9rem, 6vw, 3.1rem);
+  font-size: clamp(1.3rem, 5.5cqi, 3.1rem);
   letter-spacing: 0.16em;
   background: linear-gradient(120deg, var(--accent), var(--accent-2));
   -webkit-background-clip: text;
@@ -372,6 +381,25 @@ kbd {
 .overlay__btn:focus-visible {
   outline: 3px solid var(--accent-2);
   outline-offset: 3px;
+}
+
+/* The canvas keeps its shape as it narrows, so on a phone it is only ~100px tall.
+   Drop the keyboard hints and tighten up so the title and button still fit. */
+@container (max-width: 720px) {
+  .overlay {
+    gap: 0.3rem;
+    padding: 0.4rem;
+  }
+  .overlay__msg {
+    font-size: clamp(0.7rem, 2.6cqi, 1rem);
+  }
+  .overlay__keys {
+    display: none;
+  }
+  .overlay__btn {
+    font-size: 0.7rem;
+    padding: 0.55em 1.1em;
+  }
 }
 
 /* --------------------------------------------------------------- Footer --- */
