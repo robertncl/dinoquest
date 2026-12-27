@@ -973,47 +973,56 @@ function drawCelestial(ctx, game, th) {
 // ---------------------------------------------------------------------------
 // Terrain helpers. A silhouette is a list of per-column top edges, snapped to
 // the sprite pixel grid so backdrops match the chunky look of the sprites.
+//
+// The columns are fixed to the world, not the screen, and scroll by whole
+// pixels. Every column then keeps its height as it moves, so a silhouette slides
+// as one rigid shape instead of its edges crawling as they are resampled.
 // ---------------------------------------------------------------------------
 
+const parallax = (game, rate) => Math.round(game.distance * rate);
+
+// Returns the tops plus `x0`, the screen x of the first one. A few columns hang
+// off each side so that shading can compare neighbours right up to the edges.
 function terrainTops(heightAt, scroll) {
+  const x0 = (Math.floor(scroll / PX) - 1) * PX - scroll;
   const tops = [];
-  for (let sx = 0; sx <= VIEW_W; sx += PX) {
+  for (let sx = x0; sx < VIEW_W + 2 * PX; sx += PX) {
     tops.push(Math.round(heightAt(sx + scroll) / PX) * PX);
   }
-  return tops;
+  return { tops, x0 };
 }
 
 // Fill a silhouette. The path is left current so callers can clip() to it.
-function fillTerrain(ctx, tops, color) {
+function fillTerrain(ctx, { tops, x0 }, color) {
   ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.moveTo(0, GROUND_Y + 4);
+  ctx.moveTo(x0, GROUND_Y + 4);
   for (let i = 0; i < tops.length; i++) {
-    ctx.lineTo(i * PX, tops[i]);
-    ctx.lineTo((i + 1) * PX, tops[i]);
+    ctx.lineTo(x0 + i * PX, tops[i]);
+    ctx.lineTo(x0 + (i + 1) * PX, tops[i]);
   }
-  ctx.lineTo(VIEW_W, GROUND_Y + 4);
+  ctx.lineTo(x0 + tops.length * PX, GROUND_Y + 4);
   ctx.closePath();
   ctx.fill();
 }
 
 // One-pixel highlight along the top edge.
-function rimTerrain(ctx, tops, color) {
+function rimTerrain(ctx, { tops, x0 }, color) {
   ctx.fillStyle = color;
   for (let i = 0; i < tops.length; ) {
     const start = i++;
     while (i < tops.length && tops[i] === tops[start]) i++;
-    ctx.fillRect(start * PX, tops[start], (i - start) * PX, PX);
+    ctx.fillRect(x0 + start * PX, tops[start], (i - start) * PX, PX);
   }
 }
 
 // Darken columns that slope down to the right: a cheap faceted, sun-from-the-
 // left shading that makes ridges and peaks read as 3D.
-function shadeFacets(ctx, tops, color, depth = GROUND_Y) {
+function shadeFacets(ctx, { tops, x0 }, color, depth = GROUND_Y) {
   ctx.fillStyle = color;
   // Compare across a few columns so flat pixel steps on a slope stay shaded.
   for (let i = 1; i < tops.length - 2; i++) {
-    if (tops[i + 2] > tops[i - 1]) ctx.fillRect(i * PX, tops[i], PX, depth);
+    if (tops[i + 2] > tops[i - 1]) ctx.fillRect(x0 + i * PX, tops[i], PX, depth);
   }
 }
 
@@ -1024,10 +1033,10 @@ function drawStrata(ctx, scroll, from, step, colors, alpha) {
   ctx.globalAlpha *= alpha;
   for (let y = from, k = 0; y < GROUND_Y + 4; y += step, k++) {
     ctx.fillStyle = colors[k % colors.length];
-    for (let sx = 0; sx < VIEW_W; sx += 18) {
-      const wy = Math.round(Math.sin((sx + scroll) / 70 + k) * 1.5);
+    eachSlot(scroll, 18, (i, sx) => {
+      const wy = Math.round(Math.sin((i * 18) / 70 + k) * 1.5);
       ctx.fillRect(sx, y + wy, 18, 3);
-    }
+    }, 0);
   }
   ctx.restore();
 }
@@ -1048,7 +1057,7 @@ function eachSlot(scroll, spacing, fn, pad = 1) {
 
 const BACKDROPS = {
   hills(ctx, game, th) {
-    const farScroll = game.distance * 0.15;
+    const farScroll = parallax(game, 0.15);
     const far = terrainTops(
       (x) => GROUND_Y - 58 + Math.sin(x / 130) * 12 + Math.sin(x / 48) * 6,
       farScroll
@@ -1056,7 +1065,7 @@ const BACKDROPS = {
     fillTerrain(ctx, far, th.mountainFar);
     rimTerrain(ctx, far, shadeCss(th.mountainFar, 0.2));
 
-    const nearScroll = game.distance * 0.32;
+    const nearScroll = parallax(game, 0.32);
     const nearAt = (x) => GROUND_Y - 34 + Math.sin(x / 84) * 12 + Math.sin(x / 31) * 6;
     const near = terrainTops(nearAt, nearScroll);
     fillTerrain(ctx, near, th.mountainNear);
@@ -1076,7 +1085,7 @@ const BACKDROPS = {
 
   mesas(ctx, game, th) {
     // Distant flat-topped mesas rising from the desert plain.
-    const farScroll = game.distance * 0.12;
+    const farScroll = parallax(game, 0.12);
     const mesaAt = (x) => {
       let top = GROUND_Y - 16 + Math.sin(x / 90) * 2;
       const i0 = Math.floor(x / 240);
@@ -1106,7 +1115,7 @@ const BACKDROPS = {
     rimTerrain(ctx, far, shadeCss(th.mountainFar, 0.25));
 
     // Near sand dunes with shadowed lee slopes.
-    const nearScroll = game.distance * 0.3;
+    const nearScroll = parallax(game, 0.3);
     const near = terrainTops(
       (x) => GROUND_Y - 22 + Math.sin(x / 110) * 8 + Math.sin(x / 47) * 3,
       nearScroll
@@ -1117,7 +1126,7 @@ const BACKDROPS = {
 
   canyon(ctx, game, th) {
     // Tall red-rock buttes with stair-stepped ledges.
-    const farScroll = game.distance * 0.12;
+    const farScroll = parallax(game, 0.12);
     const butteAt = (x) => {
       let top = GROUND_Y - 30 + Math.sin(x / 70) * 4;
       const i0 = Math.floor(x / 200);
@@ -1138,7 +1147,7 @@ const BACKDROPS = {
     rimTerrain(ctx, far, shadeCss(th.mountainFar, 0.25));
 
     // Near jagged canyon wall.
-    const nearScroll = game.distance * 0.32;
+    const nearScroll = parallax(game, 0.32);
     const near = terrainTops(
       (x) =>
         GROUND_Y - 24 - Math.abs(Math.sin(x / 57)) * 14 - hash01(Math.floor(x / 9)) * 5,
@@ -1151,7 +1160,7 @@ const BACKDROPS = {
 
   peaks(ctx, game, th) {
     // Far jagged peaks with snow caps.
-    const farScroll = game.distance * 0.12;
+    const farScroll = parallax(game, 0.12);
     const peakAt = (x) => {
       let top = GROUND_Y - 40 + Math.sin(x / 60) * 4;
       const i0 = Math.floor(x / 150);
@@ -1167,17 +1176,16 @@ const BACKDROPS = {
     fillTerrain(ctx, far, th.mountainFar);
     shadeFacets(ctx, far, withAlpha(shadeCss(th.mountainFar, -0.22), 0.7));
     // Snow above a ragged snowline.
-    for (let i = 0; i < far.length; i++) {
-      const wx = i * PX + farScroll;
-      const line = GROUND_Y - 82 + Math.sin(wx / 23) * 4 + hash01(Math.floor(wx / PX)) * 6;
-      if (far[i] < line) {
-        ctx.fillStyle = th.accent;
-        ctx.fillRect(i * PX, far[i], PX, Math.round((line - far[i]) / PX) * PX);
-      }
-    }
+    ctx.fillStyle = th.accent;
+    far.tops.forEach((top, i) => {
+      const x = far.x0 + i * PX;
+      const wx = x + farScroll;
+      const line = GROUND_Y - 82 + Math.sin(wx / 23) * 4 + hash01(wx / PX) * 6;
+      if (top < line) ctx.fillRect(x, top, PX, Math.round((line - top) / PX) * PX);
+    });
 
     // Near rocky ridge, faceted, flecked with snow.
-    const nearScroll = game.distance * 0.32;
+    const nearScroll = parallax(game, 0.32);
     const near = terrainTops(
       (x) =>
         GROUND_Y - 30 + Math.sin(x / 40) * 8 + Math.sin(x / 17) * 4 - hash01(Math.floor(x / 6)) * 3,
@@ -1185,18 +1193,17 @@ const BACKDROPS = {
     );
     fillTerrain(ctx, near, th.mountainNear);
     rimTerrain(ctx, near, shadeCss(th.mountainNear, 0.15));
-    for (let i = 0; i < near.length; i++) {
-      const h = hash01(Math.floor((i * PX + nearScroll) / PX) + 77);
-      if (h > 0.55) {
-        ctx.fillStyle = withAlpha(th.accent, 0.85);
-        ctx.fillRect(i * PX, near[i], PX, h > 0.8 ? 6 : 3);
-      }
-    }
+    ctx.fillStyle = withAlpha(th.accent, 0.85);
+    near.tops.forEach((top, i) => {
+      const x = near.x0 + i * PX;
+      const h = hash01((x + nearScroll) / PX + 77);
+      if (h > 0.55) ctx.fillRect(x, top, PX, h > 0.8 ? 6 : 3);
+    });
   },
 
   volcano(ctx, game, th) {
     // A smoking volcano every so often along a low far ridge.
-    const farScroll = game.distance * 0.1;
+    const farScroll = parallax(game, 0.1);
     const SPACING = 820;
     const cone = (x) => {
       const c = Math.round(x / SPACING) * SPACING;
@@ -1238,17 +1245,17 @@ const BACKDROPS = {
     for (const cx of craters) {
       for (const dir of [-1, 1]) {
         for (let k = 0; k < 26; k++) {
-          const x = cx + dir * (20 + k * 3 + Math.round(Math.sin(k * 0.9 + dir) * 3));
-          const y = cone(x + farScroll);
+          const wx = cx + farScroll + dir * (20 + k * 3 + Math.round(Math.sin(k * 0.9 + dir) * 3));
+          const y = cone(wx);
           ctx.fillStyle = withAlpha(k % 3 ? th.accent : th.accent2, (1 - k / 26).toFixed(3));
-          ctx.fillRect(Math.round(x / PX) * PX, Math.round(y / PX) * PX + PX, PX, PX);
+          ctx.fillRect(Math.round(wx / PX) * PX - farScroll, Math.round(y / PX) * PX + PX, PX, PX);
         }
       }
     }
     rimTerrain(ctx, far, withAlpha(th.accent, 0.35));
 
     // Near black rock with a lava-lit edge.
-    const nearScroll = game.distance * 0.32;
+    const nearScroll = parallax(game, 0.32);
     const near = terrainTops(
       (x) => GROUND_Y - 22 - Math.abs(Math.sin(x / 33)) * 12 - hash01(Math.floor(x / 8)) * 7,
       nearScroll
